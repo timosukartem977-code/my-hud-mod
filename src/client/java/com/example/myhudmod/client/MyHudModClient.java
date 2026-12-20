@@ -1,90 +1,88 @@
-package com.example.myhudmod.client;
-
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ItemStack;
-
-import java.util.Collection;
-
-public class MyHudModClient implements ClientModInitializer {
-
-@Override
-public void onInitializeClient() {
-HudRenderCallback.EVENT.register(this::renderHud);
-}
-
-private void renderHud(GuiGraphics graphics, DeltaTracker tickCounter) {
-Minecraft mc = Minecraft.getInstance();
-if (mc.player == null || mc.options.hideGui) return;
-
-int screenWidth = mc.getWindow().getGuiScaledWidth();
-int screenHeight = mc.getWindow().getGuiScaledHeight();
-
-renderWatermark(graphics, mc);
-renderModuleList(graphics, mc, screenWidth);
-renderPotions(graphics, mc, screenHeight);
-renderArmor(graphics, mc, screenWidth, screenHeight);
-}
-
-private void renderWatermark(GuiGraphics graphics, Minecraft mc) {
-String text = "MyClient | " + mc.getFps() + " FPS";
-int width = mc.font.width(text) + 12;
-
-// Темна плашка + фіолетова смужка зверху
-graphics.fill(10, 10, 10 + width, 26, 0xAA121218);
-graphics.fill(10, 10, 10 + width, 12, 0xFF8A2BE2);
-graphics.drawString(mc.font, text, 16, 15, 0xFFFFFFFF);
-}
-
-private void renderModuleList(GuiGraphics graphics, Minecraft mc, int screenWidth) {
-String[] modules = {"HUD", "TargetHUD", "Sprint", "FullBright"};
-int y = 10;
-
-for (String mod : modules) {
-int textWidth = mc.font.width(mod);
-int x = screenWidth - textWidth - 16;
-
-graphics.fill(x - 4, y, screenWidth - 10, y + 14, 0x99121218);
-graphics.fill(screenWidth - 12, y, screenWidth - 10, y + 14, 0xFF8A2BE2);
-graphics.drawString(mc.font, mod, x, y + 3, 0xFFE0E0E0);
-y += 15;
-}
-}
-
-private void renderPotions(GuiGraphics graphics, Minecraft mc, int screenHeight) {
-Collection<MobEffectInstance> effects = mc.player.getActiveEffects();
-if (effects.isEmpty()) return;
-
-int y = screenHeight / 2 - 20;
+int curY = y + headerHeight + 4;
 for (MobEffectInstance effect : effects) {
+String name = getEffectFullName(effect);
+String time = formatDuration(effect.getDuration());
+
+graphics.fill(x + 8, curY + 2, x + 12, curY + 6, 0xFFA882FF);
+graphics.drawString(mc.font, name, x + 16, curY, 0xFFEAEAEA, false);
+
+int timeW = mc.font.width(time);
+int timeX = x + maxWidth - timeW - 7;
+drawDivider(graphics, timeX - 5, curY - 1, 10);
+graphics.drawString(mc.font, time, timeX, curY, 0xFFB8B8B8, false);
+
+curY += rowHeight;
+}
+}
+
+private void renderMiniInventory(GuiGraphics graphics, Minecraft mc, int screenWidth, int screenHeight) {
+int slotSize = 11;
+int padding = 3;
+int cols = 9;
+int rows = 3;
+
+int boxWidth = cols * slotSize + padding * 2;
+int boxHeight = rows * slotSize + padding * 2;
+int x = (screenWidth / 2) - (boxWidth / 2);
+int y = screenHeight - 82;
+
+drawRoundedPanel(graphics, x, y, boxWidth, boxHeight, 0x95141218, 0x26FFFFFF);
+
+for (int row = 0; row < rows; row++) {
+for (int col = 0; col < cols; col++) {
+int slotIndex = 9 + row * 9 + col;
+ItemStack stack = mc.player.getInventory().getItem(slotIndex);
+if (!stack.isEmpty()) {
+int itemX = x + padding + col * slotSize;
+int itemY = y + padding + row * slotSize;
+
+graphics.pose().pushMatrix();
+graphics.pose().translate(itemX, itemY);
+graphics.pose().scale(0.65f, 0.65f);
+graphics.renderItem(stack, 0, 0);
+graphics.renderItemDecorations(mc.font, stack, 0, 0);
+graphics.pose().popMatrix();
+}
+}
+}
+}
+
+private void drawRoundedPanel(GuiGraphics g, int x, int y, int w, int h, int bgColor, int borderColor) {
+int r = 3;
+g.fill(x + r, y, x + w - r, y + h, bgColor);
+g.fill(x, y + r, x + r, y + h - r, bgColor);
+g.fill(x + w - r, y + r, x + w, y + h - r, bgColor);
+g.fill(x + 1, y + 1, x + r, y + r, bgColor);
+g.fill(x + w - r, y + 1, x + w - 1, y + r, bgColor);
+g.fill(x + 1, y + h - r, x + r, y + h - 1, bgColor);
+g.fill(x + w - r, y + h - r, x + w - 1, y + h - 1, bgColor);
+
+g.fill(x + r, y, x + w - r, y + 1, borderColor);
+g.fill(x + r, y + h - 1, x + w - r, y + h, borderColor);
+g.fill(x, y + r, x + 1, y + h - r, borderColor);
+g.fill(x + w - 1, y + r, x + w, y + h - r, borderColor);
+}
+
+private void drawDivider(GuiGraphics g, int x, int y, int h) {
+g.fill(x, y, x + 1, y + h, 0x38FFFFFF);
+}
+
+private String getEffectFullName(MobEffectInstance effect) {
 String name = effect.getEffect().value().getDisplayName().getString();
-int seconds = effect.getDuration() / 20;
-String label = name + " (" + seconds + "s)";
-int width = mc.font.width(label) + 10;
-
-graphics.fill(10, y, 10 + width, y + 14, 0x99121218);
-graphics.drawString(mc.font, label, 15, y + 3, 0xFFBB86FC);
-y += 16;
+int amp = effect.getAmplifier();
+if (amp > 0) {
+return name + " " + (amp + 1);
 }
+return name;
 }
 
-private void renderArmor(GuiGraphics graphics, Minecraft mc, int screenWidth, int screenHeight) {
-EquipmentSlot[] slots = {EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD};
-int x = screenWidth / 2 + 12;
-int y = screenHeight - 55;
-
-for (EquipmentSlot slot : slots) {
-ItemStack armor = mc.player.getItemBySlot(slot);
-if (!armor.isEmpty()) {
-graphics.renderItem(armor, x, y);
-graphics.renderItemDecorations(mc.font, armor, x, y);
-x += 18;
+private String formatDuration(int ticks) {
+int totalSec = ticks / 20;
+if (totalSec >= 60) {
+int min = totalSec / 60;
+int sec = totalSec % 60;
+return min + ":" + (sec < 10 ? "0" : "") + sec;
 }
-}
+return totalSec + "с";
 }
 }
